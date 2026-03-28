@@ -1,0 +1,19 @@
+# .gitignore for n8n-automation-suite
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# n8n backup files
+*.backup.json
+
+# Environment variables
+.env
+
+# Optional: Sample/Private data
+# leaks.json

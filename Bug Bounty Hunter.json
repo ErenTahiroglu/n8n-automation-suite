@@ -1,0 +1,737 @@
+{
+  "name": "Bug Bounty Hunter",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -74128,
+        3952
+      ],
+      "id": "14144b68-4ef6-4d9d-a5b3-5a8fcb7fc214",
+      "name": "Every 2 Hours"
+    },
+    {
+      "parameters": {
+        "jsCode": "// BUG BOUNTY HUNTER v5.2\n// DÜZELTME: Aşırı filtreler kaldırıldı → daha fazla sonuç\n// GitHub filtresi: sadece keyword + filename (minimum)\n// Tüm false-positive kontrolü AI'a bırakıldı\n// path: qualifier kaldırıldı (code search'te desteksiz)\n\nconst queries = [\n\n  // ══ AWS ══\n  { query: 'AKIA filename:.env', label: 'AWS Key .env', platform: 'GitHub' },\n  { query: 'AKIA filename:config.js', label: 'AWS Key config.js', platform: 'GitHub' },\n  { query: 'AKIA filename:config.py', label: 'AWS Key config.py', platform: 'GitHub' },\n  { query: 'AKIA filename:settings.py', label: 'AWS Key settings.py', platform: 'GitHub' },\n  { query: 'AKIA filename:docker-compose.yml', label: 'AWS Key docker-compose', platform: 'GitHub' },\n  { query: 'AKIA filename:application.yml', label: 'AWS Key application.yml', platform: 'GitHub' },\n  { query: 'aws_secret_access_key filename:.env', label: 'AWS Secret .env', platform: 'GitHub' },\n  { query: 'aws_secret_access_key filename:terraform.tfvars', label: 'AWS Key terraform', platform: 'GitHub' },\n  { query: 'aws_access_key_id filename:credentials', label: 'AWS credentials file', platform: 'GitHub' },\n\n  // ══ STRIPE ══\n  { query: 'sk_live_ filename:.env', label: 'Stripe Live .env', platform: 'GitHub' },\n  { query: 'sk_live_ filename:config.js', label: 'Stripe Live config.js', platform: 'GitHub' },\n  { query: 'sk_live_ filename:settings.py', label: 'Stripe Live settings.py', platform: 'GitHub' },\n  { query: 'sk_live_ filename:application.yml', label: 'Stripe Live application.yml', platform: 'GitHub' },\n  { query: 'rk_live_ filename:.env', label: 'Stripe Restricted .env', platform: 'GitHub' },\n\n  // ══ GITHUB TOKENS ══\n  { query: 'ghp_ filename:.env', label: 'GitHub PAT .env', platform: 'GitHub' },\n  { query: 'ghs_ filename:.env', label: 'GitHub App Token .env', platform: 'GitHub' },\n  { query: 'github_pat_ filename:.env', label: 'GitHub Fine PAT .env', platform: 'GitHub' },\n  { query: 'ghp_ filename:.npmrc', label: 'GitHub PAT .npmrc', platform: 'GitHub' },\n  { query: 'ghp_ filename:docker-compose.yml', label: 'GitHub PAT docker-compose', platform: 'GitHub' },\n\n  // ══ GOOGLE / GCP ══\n  { query: 'AIzaSy filename:.env', label: 'Google API .env', platform: 'GitHub' },\n  { query: 'AIzaSy filename:config.js', label: 'Google API config.js', platform: 'GitHub' },\n  { query: 'AIzaSy filename:application.yml', label: 'Google API application.yml', platform: 'GitHub' },\n  { query: '\"private_key\" \"client_email\" filename:.json', label: 'GCP Service Account', platform: 'GitHub' },\n  { query: 'FIREBASE_PRIVATE_KEY filename:.env', label: 'Firebase Key .env', platform: 'GitHub' },\n  { query: 'FIREBASE_PRIVATE_KEY filename:config.js', label: 'Firebase Key config.js', platform: 'GitHub' },\n\n  // ══ SLACK ══\n  { query: 'xoxb- filename:.env', label: 'Slack Bot .env', platform: 'GitHub' },\n  { query: 'xoxb- filename:config.js', label: 'Slack Bot config.js', platform: 'GitHub' },\n  { query: 'xoxp- filename:.env', label: 'Slack User Token .env', platform: 'GitHub' },\n  { query: 'SLACK_BOT_TOKEN filename:.env', label: 'Slack var .env', platform: 'GitHub' },\n\n  // ══ DATABASE ══\n  { query: 'mongodb+srv filename:.env', label: 'MongoDB Atlas .env', platform: 'GitHub' },\n  { query: 'mongodb+srv filename:docker-compose.yml', label: 'MongoDB Atlas docker', platform: 'GitHub' },\n  { query: 'DATABASE_URL=postgres filename:.env', label: 'PostgreSQL .env', platform: 'GitHub' },\n  { query: 'DATABASE_URL=mysql filename:.env', label: 'MySQL .env', platform: 'GitHub' },\n  { query: 'DB_PASSWORD= filename:.env', label: 'DB Password .env', platform: 'GitHub' },\n  { query: 'spring.datasource.password filename:application.properties', label: 'Spring DB password', platform: 'GitHub' },\n  { query: 'MYSQL_ROOT_PASSWORD filename:docker-compose.yml', label: 'MySQL root docker', platform: 'GitHub' },\n  { query: 'POSTGRES_PASSWORD filename:docker-compose.yml', label: 'Postgres docker', platform: 'GitHub' },\n\n  // ══ PRIVATE KEYS ══\n  { query: '\"BEGIN RSA PRIVATE KEY\" extension:pem', label: 'RSA Key .pem', platform: 'GitHub' },\n  { query: '\"BEGIN EC PRIVATE KEY\" extension:pem', label: 'EC Key .pem', platform: 'GitHub' },\n  { query: '\"BEGIN OPENSSH PRIVATE KEY\" extension:key', label: 'SSH Key .key', platform: 'GitHub' },\n  { query: '\"BEGIN RSA PRIVATE KEY\" filename:id_rsa', label: 'SSH id_rsa', platform: 'GitHub' },\n\n  // ══ SENDGRID / MAIL ══\n  { query: 'SENDGRID_API_KEY filename:.env', label: 'SendGrid .env', platform: 'GitHub' },\n  { query: 'SG. sendgrid filename:.env', label: 'SendGrid SG. .env', platform: 'GitHub' },\n  { query: 'MAILGUN_API_KEY filename:.env', label: 'Mailgun .env', platform: 'GitHub' },\n  { query: 'MAILGUN_API_KEY filename:config.js', label: 'Mailgun config.js', platform: 'GitHub' },\n\n  // ══ TWILIO ══\n  { query: 'TWILIO_AUTH_TOKEN filename:.env', label: 'Twilio .env', platform: 'GitHub' },\n  { query: 'TWILIO_AUTH_TOKEN filename:config.js', label: 'Twilio config.js', platform: 'GitHub' },\n\n  // ══ PAYMENT ══\n  { query: 'PAYPAL_CLIENT_SECRET filename:.env', label: 'PayPal Secret .env', platform: 'GitHub' },\n  { query: 'BRAINTREE_PRIVATE_KEY filename:.env', label: 'Braintree Key .env', platform: 'GitHub' },\n\n  // ══ JWT / OAUTH ══\n  { query: 'JWT_SECRET= filename:.env', label: 'JWT Secret .env', platform: 'GitHub' },\n  { query: 'SECRET_KEY= filename:.env', label: 'Secret Key .env', platform: 'GitHub' },\n  { query: 'CLIENT_SECRET= filename:.env', label: 'OAuth Secret .env', platform: 'GitHub' },\n\n  // ══ AZURE / CLOUD ══\n  { query: 'AZURE_CLIENT_SECRET filename:.env', label: 'Azure Secret .env', platform: 'GitHub' },\n  { query: 'AZURE_STORAGE_KEY filename:.env', label: 'Azure Storage .env', platform: 'GitHub' },\n  { query: 'DIGITALOCEAN_TOKEN filename:.env', label: 'DigitalOcean Token', platform: 'GitHub' },\n  { query: 'HEROKU_API_KEY filename:.env', label: 'Heroku Key .env', platform: 'GitHub' },\n\n  // ══ TERRAFORM ══\n  { query: 'secret_key filename:terraform.tfvars', label: 'Secret terraform.tfvars', platform: 'GitHub' },\n  { query: 'access_key filename:terraform.tfvars', label: 'Access terraform.tfvars', platform: 'GitHub' },\n  { query: 'AKIA filename:serverless.yml', label: 'AWS Key serverless.yml', platform: 'GitHub' },\n\n  // ══ .NPMRC ══\n  { query: '_authToken filename:.npmrc', label: 'npm auth token .npmrc', platform: 'GitHub' },\n  { query: '//registry.npmjs.org/:_authToken filename:.npmrc', label: 'npm registry token', platform: 'GitHub' },\n\n  // ══ YAML / PROPERTIES ══\n  { query: 'password: filename:application.yml', label: 'Password application.yml', platform: 'GitHub' },\n  { query: 'password: filename:application.properties', label: 'Password app.properties', platform: 'GitHub' },\n  { query: 'secret: filename:application.yml', label: 'Secret application.yml', platform: 'GitHub' },\n\n  // ══ OPENAI / AI ══\n  { query: 'OPENAI_API_KEY filename:.env', label: 'OpenAI Key .env', platform: 'GitHub' },\n  { query: 'sk-proj- filename:.env', label: 'OpenAI Project Key .env', platform: 'GitHub' },\n  { query: 'sk-proj- filename:config.js', label: 'OpenAI Project Key config.js', platform: 'GitHub' },\n  { query: 'ANTHROPIC_API_KEY filename:.env', label: 'Anthropic Key .env', platform: 'GitHub' },\n  { query: 'sk-ant- filename:.env', label: 'Anthropic sk-ant .env', platform: 'GitHub' },\n\n  // ══ OKTA / AUTH0 ══\n  { query: 'OKTA_CLIENT_SECRET filename:.env', label: 'Okta Secret .env', platform: 'GitHub' },\n  { query: 'AUTH0_CLIENT_SECRET filename:.env', label: 'Auth0 Secret .env', platform: 'GitHub' },\n  { query: 'AUTH0_SECRET filename:.env', label: 'Auth0 Secret var', platform: 'GitHub' },\n\n  // ══ MONITORING ══\n  { query: 'DATADOG_API_KEY filename:.env', label: 'Datadog Key .env', platform: 'GitHub' },\n  { query: 'NEW_RELIC_LICENSE_KEY filename:.env', label: 'New Relic Key .env', platform: 'GitHub' },\n  { query: 'SENTRY_DSN filename:.env', label: 'Sentry DSN .env', platform: 'GitHub' },\n\n  // ══ SHOPIFY / E-COMMERCE ══\n  { query: 'SHOPIFY_API_SECRET filename:.env', label: 'Shopify API Secret', platform: 'GitHub' },\n  { query: 'SHOPIFY_ACCESS_TOKEN filename:.env', label: 'Shopify Access Token', platform: 'GitHub' },\n\n  // ══ COINBASE / CRYPTO ══\n  { query: 'COINBASE_API_SECRET filename:.env', label: 'Coinbase Secret .env', platform: 'GitHub' },\n  { query: 'KRAKEN_PRIVATE_KEY filename:.env', label: 'Kraken Key .env', platform: 'GitHub' },\n  { query: 'BINANCE_SECRET filename:.env', label: 'Binance Secret .env', platform: 'GitHub' },\n\n  // ══ CRM / SAAS ══\n  { query: 'HUBSPOT_API_KEY filename:.env', label: 'HubSpot Key .env', platform: 'GitHub' },\n  { query: 'SALESFORCE_SECRET filename:.env', label: 'Salesforce Secret .env', platform: 'GitHub' },\n  { query: 'ZENDESK_TOKEN filename:.env', label: 'Zendesk Token .env', platform: 'GitHub' },\n  { query: 'INTERCOM_SECRET filename:.env', label: 'Intercom Secret .env', platform: 'GitHub' },\n\n  // ══ DİĞER ══\n  { query: 'ALGOLIA_ADMIN_KEY filename:.env', label: 'Algolia Admin Key', platform: 'GitHub' },\n  { query: 'PUSHER_APP_SECRET filename:.env', label: 'Pusher Secret', platform: 'GitHub' },\n  { query: 'CLOUDINARY_URL=cloudinary:// filename:.env', label: 'Cloudinary URL', platform: 'GitHub' },\n  { query: 'CLOUDFLARE_API_TOKEN filename:.env', label: 'Cloudflare Token .env', platform: 'GitHub' },\n  { query: 'VERCEL_TOKEN filename:.env', label: 'Vercel Token .env', platform: 'GitHub' },\n  { query: 'MICROSOFT_CLIENT_SECRET filename:.env', label: 'Microsoft Secret .env', platform: 'GitHub' },\n  { query: 'CIRCLE_TOKEN filename:.env', label: 'CircleCI Token', platform: 'GitHub' },\n\n];\n\nreturn queries.map(q => ({ json: q }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -73952,
+        3952
+      ],
+      "id": "71513d5a-0540-4b27-9a11-7fd8e2c1297b",
+      "name": "Set Search Queries"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -73760,
+        3952
+      ],
+      "id": "85eb08bd-1661-4657-9f9b-f565708df365",
+      "name": "Query Loop"
+    },
+    {
+      "parameters": {
+        "amount": 15
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -73488,
+        3952
+      ],
+      "id": "b429efa3-8347-4c5b-bf3d-bba33b45dd9c",
+      "name": "Wait Search Rate Limit",
+      "webhookId": "bb-wait-search-001"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/code",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.query }}"
+            },
+            {
+              "name": "per_page",
+              "value": "10"
+            },
+            {
+              "name": "sort",
+              "value": "indexed"
+            },
+            {
+              "name": "order",
+              "value": "desc"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.v3+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -73280,
+        3952
+      ],
+      "id": "ce4462b0-0205-4fa5-afa2-82303a775292",
+      "name": "GitHub Search",
+      "credentials": {
+        "githubApi": {
+          "id": "lDffpoNrlnPFSrZN",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "bb-cond-has-results",
+              "leftValue": "={{ $json.total_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -73088,
+        3952
+      ],
+      "id": "17e428e0-3f91-4830-b9a6-d41fa8b6562c",
+      "name": "Has Results?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const searchData = $input.first().json;\nconst items = searchData.items || [];\nconst queryLabel = $('Query Loop').item.json.label || 'Unknown';\nconst platform = $('Query Loop').item.json.platform || 'GitHub';\n\nreturn items.slice(0, 5).map(item => ({\n  json: {\n    repo_name: item.repository.full_name,\n    file_name: item.name,\n    file_path: item.path,\n    html_url: item.html_url,\n    content_api_url: item.url,\n    platform: platform,\n    search_label: queryLabel\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -72832,
+        3952
+      ],
+      "id": "dfacdb09-693d-4557-bbc5-5bce5adb1edc",
+      "name": "Flatten Search Results"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -72624,
+        3952
+      ],
+      "id": "c0fb9c80-bec8-448c-923d-a4d3ea922953",
+      "name": "Results Loop"
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -72336,
+        3952
+      ],
+      "id": "aab378b2-bfaf-4f61-92cd-74305b8581be",
+      "name": "Wait File Fetch Rate Limit",
+      "webhookId": "bb-wait-fetch-001"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.content_api_url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.v3+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -72128,
+        3952
+      ],
+      "id": "d853bafc-d68d-453c-81c2-83157ce813c9",
+      "name": "Fetch File Content",
+      "credentials": {
+        "githubApi": {
+          "id": "lDffpoNrlnPFSrZN",
+          "name": "GitHub account"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const fetchResult = $input.first().json;\nconst originalItem = $('Results Loop').item.json;\n\nif (fetchResult.error || !fetchResult.content) {\n  return [{ json: { ...originalItem, file_content: '[FETCH_ERROR]', _skip: true } }];\n}\n\nconst base64Raw = fetchResult.content || '';\nconst base64Clean = base64Raw.replace(/\\n/g, '');\n\nlet fileContent = '';\ntry {\n  fileContent = Buffer.from(base64Clean, 'base64').toString('utf-8');\n} catch (e) {\n  return [{ json: { ...originalItem, file_content: '[DECODE_ERROR]', _skip: true } }];\n}\n\nif (fileContent.length > 2000) {\n  fileContent = fileContent.substring(0, 2000) + '\\n... [TRUNCATED]';\n}\n\nreturn [{\n  json: {\n    repo_name: originalItem.repo_name,\n    file_name: originalItem.file_name,\n    file_path: originalItem.file_path,\n    html_url: originalItem.html_url,\n    platform: originalItem.platform,\n    search_label: originalItem.search_label,\n    file_content: fileContent,\n    _skip: false\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -71920,
+        3952
+      ],
+      "id": "adf6043a-1298-4062-874e-e7e8bfc6db0a",
+      "name": "Decode File Content",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {
+          "temperature": 0
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -71712,
+        4144
+      ],
+      "id": "caa7e221-8302-48f8-b48d-b3f149bb8a01",
+      "name": "Groq Llama 3.3 70B",
+      "credentials": {
+        "groqApi": {
+          "id": "a7P170jRmHJWjlw7",
+          "name": "Bug Bounty"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=SYSTEM INSTRUCTIONS:\nYou are an elite, emotionless cybersecurity threat intelligence AI specialized in bug bounty credential leak detection. Zero tolerance for false positives.\n\nYour task has THREE parts:\n1. Detect REAL hardcoded credentials in the provided file\n2. Check if the repo belongs to a Bugcrowd OR HackerOne safe harbor company\n3. Generate a complete, professional bug bounty report if a real leak is found\n\nCREDENTIAL DETECTION - ONLY flag if ALL three are true:\n- Hardcoded literal string (not read from env)\n- High entropy 20+ mixed chars OR matches known format\n- Realistic production credential (not a placeholder)\n\nKNOWN REAL PATTERNS:\n- AWS: AKIA[A-Z0-9]{16} + 40-char base64 secret\n- GitHub: ghp_[a-zA-Z0-9]{36} | github_pat_[a-zA-Z0-9_]{82}\n- Google: AIzaSy[a-zA-Z0-9_-]{33}\n- GCP Service Account JSON: private_key_id + PEM private_key\n- Stripe Live: sk_live_[a-zA-Z0-9]{24,}\n- Slack Bot: xoxb-[0-9]+-[0-9]+-[a-zA-Z0-9]+\n- Twilio: AC[a-f0-9]{32} + SK[a-f0-9]{32}\n- MongoDB Atlas: mongodb+srv://user:[real-password]@cluster\n- PostgreSQL: postgres://user:[real-password]@host\n- JWT: JWT_SECRET with 32+ random chars\n- RSA/EC keys: BEGIN PRIVATE KEY PEM blocks\n- SendGrid: SG.[a-zA-Z0-9_-]{22}.[a-zA-Z0-9_-]{43}\n- Generic: *_KEY/*_SECRET/*_TOKEN/*_PASSWORD with 24+ random chars\n- OpenAI: sk-proj-[a-zA-Z0-9]{48,} | sk-[a-zA-Z0-9]{48}\n- Anthropic: sk-ant-[a-zA-Z0-9_-]{90,}\n- npm token: npm_[a-zA-Z0-9]{36}\n- Azure: client_secret with 40+ random chars\n\nFALSE POSITIVES - REJECT IMMEDIATELY (ZERO EXCEPTIONS):\n- ANY file ending in .example, .sample, .template, .placeholder, .dummy → ALWAYS FALSE, no exceptions\n- File path contains 'example' or 'sample' anywhere → ALWAYS FALSE\n- Repo has no company affiliation (individual developer, personal project) → status NOBOUNTY not TRUE\n- Placeholders: your_api_key, YOUR_KEY_HERE, REPLACE_ME, changeme, xxx, test, example, demo, sample, dummy, fake, placeholder, TODO\n- Env reads: process.env.X, os.getenv('X'), ${X}, %(X)s, <X>, config.get('X')\n- Under 16 chars, all-same-char, simple sequences (1234, abcd)\n- Human-readable words, dictionary content\n- Files: *.example, *.sample, *.template, *test*, *spec*, *mock*, *fixture*, README*\n\nBUGCROWD & HACKERONE SAFE HARBOR COMPANIES:\nFintech/Payment: Coinbase, Binance, Kraken, Robinhood, Shopify, Stripe, PayPal, Square, Braintree, Plaid, Affirm, Chime, Revolut, Wise, Mastercard, Visa, American Express\nAI/Tech: OpenAI, Anthropic, Mistral, Cohere\nTech Giants: Microsoft, Google, Apple, Amazon, Meta, Netflix, Uber, Lyft, Twitter, LinkedIn, Pinterest, Snapchat, Reddit, Discord, Slack, Zoom, Dropbox, Box, Atlassian, GitHub, GitLab\nSecurity/Infra: Okta, Auth0, CrowdStrike, SentinelOne, Palo Alto Networks, Fortinet, Cisco, Qualys, Rapid7, Tenable, HackerOne, Bugcrowd\nCloud/DevOps: Datadog, Elastic, Splunk, New Relic, PagerDuty, Hashicorp, Cloudflare, Fastly, Twilio, SendGrid, Mailchimp, HubSpot, Salesforce, ServiceNow\nTelecom/Hardware: Tesla, Intel, NVIDIA, Qualcomm, Broadcom, Nokia, Ericsson, NetGear, Dell, HP\nOthers: Mozilla, Yahoo, Verizon, T-Mobile, AT&T, IBM, Siemens\n\nBugcrowd URL: https://bugcrowd.com/[company-slug]\nHackerOne URL: https://hackerone.com/[company-slug]\nWell-known tech company = assume bug bounty program exists. Government entity = NOBOUNTY. Unknown individual = UNKNOWN.\n\nOUTPUT - Respond with EXACTLY one valid JSON object. No preamble, no markdown, no backticks.\n\nIF real credential found AND bug bounty program exists:\n{\"status\":\"TRUE\",\"leak_type\":\"aws_key\",\"secret_type\":\"AWS Access Key\",\"severity\":\"CRITICAL\",\"cvss\":9.8,\"company\":\"Tesla\",\"snippet\":\"AKIAIOSD***\",\"impact\":\"Full AWS account compromise.\",\"remediation\":\"Revoke key via IAM console.\",\"report_title\":\"Hardcoded AWS Access Key Exposed in Public Repository\",\"report_text\":\"## Summary\\nLive AWS key found.\\n\\n## Steps\\n1. Navigate to file\\n2. Locate AKIA* string\\n3. Verify via AWS STS\\n\\n## Impact\\nFull AWS takeover.\\n\\n## Fix\\nRevoke via IAM.\",\"bb_platform\":\"Bugcrowd\",\"bb_url\":\"https://bugcrowd.com/tesla\",\"estimated_bounty\":\"$5,000 - $15,000\"}\n\nIF real credential found BUT no bug bounty program:\n{\"status\":\"NOBOUNTY\",\"leak_type\":\"api_key\",\"secret_type\":\"Generic API Key\",\"severity\":\"MEDIUM\",\"cvss\":5.3,\"company\":\"UNKNOWN\",\"snippet\":\"a8f3k2m1***\",\"impact\":\"Unauthorized API access.\",\"remediation\":\"Rotate key.\",\"report_title\":\"Hardcoded API Key\",\"report_text\":\"No active bug bounty program.\",\"bb_platform\":\"None\",\"bb_url\":\"\",\"estimated_bounty\":\"N/A\"}\n\nIF no real credential:\n{\"status\":\"FALSE\",\"leak_type\":\"none\",\"secret_type\":\"none\",\"severity\":\"none\",\"cvss\":0,\"company\":\"none\",\"snippet\":\"none\",\"impact\":\"none\",\"remediation\":\"none\",\"report_title\":\"none\",\"report_text\":\"none\",\"bb_platform\":\"none\",\"bb_url\":\"none\",\"estimated_bounty\":\"none\"}\n\nSEVERITY: CRITICAL=AWS/GCP/DB/private keys | HIGH=payment/OAuth/GitHub tokens | MEDIUM=Slack/Twilio/SendGrid | LOW=staging\n\n---\nUSER REQUEST:\nAnalyze this file for credential leaks:\n\nRepository: {{ $json.repo_name }}\nFile Name: {{ $json.file_name }}\nFile Path: {{ $json.file_path }}\nSearch Trigger: {{ $json.search_label }}\n\n--- FILE CONTENT START ---\n{{ $json.file_content }}\n--- FILE CONTENT END ---",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -71712,
+        3952
+      ],
+      "id": "34ba29f0-b745-479c-bac2-2fe1b3cc0441",
+      "name": "AI Credential Analyzer",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const llmOutput = $input.first().json;\nconst orig = $('Decode File Content').item.json;\n\nif (orig._skip) {\n  return [{ json: {\n    is_valid_bounty: false, ai_status: 'SKIP',\n    repo_name: orig.repo_name||'', file_name: orig.file_name||'',\n    url: orig.html_url||'', platform: orig.platform||'',\n    search_label: orig.search_label||'',\n    leak_type:'none', secret_type:'none', severity:'none',\n    cvss:0, snippet:'none', impact:'none', remediation:'none',\n    report_title:'none', report_text:'none',\n    bb_platform:'None', bb_url:'', estimated_bounty:'N/A',\n    status:'active', report_status:'pending', response_received:false\n  }}];\n}\n\nconst raw = (llmOutput.text || llmOutput.output || llmOutput.content || '').trim();\nconst clean = raw.replace(/^```json\\s*/i,'').replace(/^```\\s*/i,'').replace(/```\\s*$/i,'').trim();\n\nlet ai = {};\ntry { ai = JSON.parse(clean); } catch(e) { ai = { status: 'FALSE' }; }\n\nconst aiStatus = (ai.status || 'FALSE').trim().toUpperCase();\n\nreturn [{\n  json: {\n    repo_name: orig.repo_name, file_name: orig.file_name,\n    url: orig.html_url, platform: orig.platform,\n    search_label: orig.search_label,\n    ai_status: aiStatus,\n    is_valid_bounty: aiStatus === 'TRUE',\n    leak_type: ai.leak_type||'none', secret_type: ai.secret_type||'none',\n    severity: ai.severity||'none', cvss: parseFloat(ai.cvss)||0,\n    snippet: ai.snippet||'none', impact: ai.impact||'none',\n    remediation: ai.remediation||'none',\n    report_title: ai.report_title||'none', report_text: ai.report_text||'none',\n    bb_platform: ai.bb_platform||'None', bb_url: ai.bb_url||'',\n    estimated_bounty: ai.estimated_bounty||'N/A',\n    status:'active', report_status:'pending', response_received:false\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -71376,
+        3952
+      ],
+      "id": "5da66482-ba85-4ccf-926c-952a8e0cacd6",
+      "name": "Parse AI Response"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "bb-cond-is-bounty",
+              "leftValue": "={{ $json.is_valid_bounty }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "bb-cond-has-url",
+              "leftValue": "={{ $json.bb_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -71168,
+        3952
+      ],
+      "id": "17cc22aa-1825-44a3-b4cb-0af2d835a0ab",
+      "name": "Is Valid Bounty?"
+    },
+    {
+      "parameters": {
+        "tableId": "leaks",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "repo_name",
+              "fieldValue": "={{ $json.repo_name }}"
+            },
+            {
+              "fieldId": "file_name",
+              "fieldValue": "={{ $json.file_name }}"
+            },
+            {
+              "fieldId": "url",
+              "fieldValue": "={{ $json.url }}"
+            },
+            {
+              "fieldId": "leak_type",
+              "fieldValue": "={{ $json.leak_type }}"
+            },
+            {
+              "fieldId": "secret_type",
+              "fieldValue": "={{ $json.secret_type }}"
+            },
+            {
+              "fieldId": "severity",
+              "fieldValue": "={{ $json.severity }}"
+            },
+            {
+              "fieldId": "cvss",
+              "fieldValue": "={{ $json.cvss }}"
+            },
+            {
+              "fieldId": "impact",
+              "fieldValue": "={{ $json.impact }}"
+            },
+            {
+              "fieldId": "remediation",
+              "fieldValue": "={{ $json.remediation }}"
+            },
+            {
+              "fieldId": "snippet",
+              "fieldValue": "={{ $json.snippet }}"
+            },
+            {
+              "fieldId": "report_title",
+              "fieldValue": "={{ $json.report_title }}"
+            },
+            {
+              "fieldId": "report_text",
+              "fieldValue": "={{ $json.report_text }}"
+            },
+            {
+              "fieldId": "bb_platform",
+              "fieldValue": "={{ $json.bb_platform }}"
+            },
+            {
+              "fieldId": "bb_url",
+              "fieldValue": "={{ $json.bb_url }}"
+            },
+            {
+              "fieldId": "estimated_bounty",
+              "fieldValue": "={{ $json.estimated_bounty }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "active"
+            },
+            {
+              "fieldId": "report_status",
+              "fieldValue": "pending"
+            },
+            {
+              "fieldId": "response_received",
+              "fieldValue": "={{ $json.response_received }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -70944,
+        3952
+      ],
+      "id": "3049246f-ac54-443c-8c48-58297ee1c264",
+      "name": "Save to Supabase",
+      "credentials": {
+        "supabaseApi": {
+          "id": "Yx8AZjqKJ79xWDZa",
+          "name": "Supabase account"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "bb-cond-no-error",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -70704,
+        3952
+      ],
+      "id": "1bfbb299-3723-45c6-8abf-79c9a9a8e95f",
+      "name": "Save Succeeded?1"
+    },
+    {
+      "parameters": {
+        "chatId": "5717982248",
+        "text": "=🚨 <b>BUG BOUNTY BULGUSU</b> 🚨\n\n{{ $json.severity === 'CRITICAL' ? '🔴 <b>KRİTİK</b>' : $json.severity === 'HIGH' ? '🟠 <b>YÜKSEK</b>' : $json.severity === 'MEDIUM' ? '🟡 <b>ORTA</b>' : '🟢 <b>DÜŞÜK</b>' }} Severity: <code>{{ $json.severity }}</code> (CVSS: {{ $json.cvss }})\n\n🏢 <b>Şirket:</b> <code>{{ $json.company }}</code>\n💰 <b>Tahmini Bounty:</b> <code>{{ $json.estimated_bounty }}</code>\n🔗 <b>BB Platform:</b> {{ $json.bb_url }}\n\n🔑 <b>Tür:</b> <code>{{ $json.leak_type }}</code>\n🔐 <b>Snippet:</b> <code>{{ $json.snippet }}</code>\n\n📁 <b>Platform:</b> {{ $json.platform }}\n🗂 <b>Repo:</b> <code>{{ $json.repo_name }}</code>\n📄 <b>Dosya:</b> <code>{{ $json.file_name }}</code>\n\n💥 <b>Impact:</b> {{ $json.impact }}\n🛠 <b>Remediation:</b> {{ $json.remediation }}\n\n🔗 <b>Direkt Link:</b>\n{{ $json.url }}\n\n🌐 <b>Dashboard:</b> https://threat-intelligence-command-center-nine.vercel.app/",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -70448,
+        3968
+      ],
+      "id": "cc9c919b-a222-4675-b3df-f414d0c9e269",
+      "name": "Telegram Alert",
+      "webhookId": "b3e552f2-aaef-4327-a661-7e5551c3863c",
+      "credentials": {
+        "telegramApi": {
+          "id": "eZRpUFjHTvD3kSMh",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 2 Hours": {
+      "main": [
+        [
+          {
+            "node": "Set Search Queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Search Queries": {
+      "main": [
+        [
+          {
+            "node": "Query Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Loop": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Wait Search Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Search Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "GitHub Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Search": {
+      "main": [
+        [
+          {
+            "node": "Has Results?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Results?": {
+      "main": [
+        [
+          {
+            "node": "Flatten Search Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Query Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten Search Results": {
+      "main": [
+        [
+          {
+            "node": "Results Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Results Loop": {
+      "main": [
+        [
+          {
+            "node": "Query Loop",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait File Fetch Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait File Fetch Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Fetch File Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch File Content": {
+      "main": [
+        [
+          {
+            "node": "Decode File Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decode File Content": {
+      "main": [
+        [
+          {
+            "node": "AI Credential Analyzer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Llama 3.3 70B": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Credential Analyzer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Credential Analyzer": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "Is Valid Bounty?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid Bounty?": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Results Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Save Succeeded?1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Succeeded?1": {
+      "main": [
+        [
+          {
+            "node": "Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Results Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Alert": {
+      "main": [
+        [
+          {
+            "node": "Results Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "a834a039-acd2-45d6-9a54-58dab7847b2e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "84ba2ef6ef979c29219db64a69dc7ec3c074b58a09a11e5429da9fc596f059af"
+  },
+  "id": "2XEQggQM18kbUjHs",
+  "tags": []
+}

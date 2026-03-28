@@ -1,0 +1,646 @@
+{
+  "name": "1501 Sanayi Ar-Ge Destekleme Programı",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5708cb1e-8be3-4759-ad6c-3e5e2fd6f806",
+      "name": "Test workflow",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1456,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.tubitak.gov.tr/tr/destekler/sanayi/ulusal-destek-programlari/icerik-1501-tubitak-sanayi-ar-ge-projeleri-destekleme-programi",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "id": "400a6d3a-547a-4bb6-bde5-13934b46ab70",
+      "name": "TÜBİTAK 1501 Sayfası",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -1232,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "page_text",
+              "cssSelector": "body"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "58b6cd95-eb84-4db2-8f74-d1767025e56d",
+      "name": "HTML'i Temizle",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        -1008,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "value": "={{ $json.page_text }}",
+        "dataPropertyName": "content_hash"
+      },
+      "id": "4d13ab4c-5a7d-4095-a33e-89bb4a80704f",
+      "name": "SHA256 Hash Al",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        -784,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT count(*)::int as count FROM grant_versions WHERE content_hash = '{{ $json[\"content_hash\"] }}';",
+        "options": {}
+      },
+      "id": "e1052877-56bf-4fab-852f-3ceba83f5921",
+      "name": "DB'de Bu Hash Var Mı?",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.2,
+      "position": [
+        -560,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json[\"count\"] }}",
+              "operation": "equal"
+            }
+          ]
+        }
+      },
+      "id": "681bd94d-ccd8-48f1-a89b-1eb844787afc",
+      "name": "Yeni Mi?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -336,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sen acımasız bir veri ayıklama motorusun. Görevin, verilen TÜBİTAK hibe metninden şartları süzüp SADECE geçerli bir JSON formatında çıktı vermektir. Başka hiçbir kelime ekleme. Şema:\n\n{\n  \"title\": \"Hibe Başlığı\",\n  \"hard_criteria\": {\n    \"min_employee\": sayi veya null,\n    \"max_employee\": sayi veya null,\n    \"allowed_nace\": [\"kod1\", \"kod2\"] veya null\n  },\n  \"soft_criteria\": \"Muğlak kuralların özeti\"\n}\n\nMetin:\n{{ $('HTML\\'i Temizle').item.json.page_text }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        -112,
+        -16
+      ],
+      "id": "16204323-3315-4704-b551-873bd1207f85",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        208
+      ],
+      "id": "073970e6-b51b-4c57-865b-b340d42d5765",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "9apd4jZgcziDwd1M",
+          "name": "KOBİ API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. LLM'den gelen metni al\nlet rawText = $input.first().json.text;\n\n// 2. LLM'in koyduğu markdown etiketlerini temizle\nlet cleanText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();\n\n// 3. Gerçek bir JSON objesine dönüştür\nlet parsedData;\ntry {\n  parsedData = JSON.parse(cleanText);\n} catch (error) {\n  throw new Error(\"LLM JSON formatını bozdu. Metin: \" + cleanText);\n}\n\nreturn parsedData;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -16
+      ],
+      "id": "1e135d7a-950e-4a3c-a868-7e3a83d65bcc",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "agency",
+              "value": "TÜBİTAK",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "title",
+              "value": "={{ $('Code in JavaScript').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "url",
+              "value": "https://www.tubitak.gov.tr/tr/destekler/sanayi/ulusal-destek-programlari/icerik-1501-tubitak-sanayi-ar-ge-projeleri-destekleme-programi",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "content_hash",
+              "value": "={{ $('SHA256 Hash Al').item.json.content_hash }}",
+              "type": "string"
+            },
+            {
+              "id": "5",
+              "name": "hard_criteria",
+              "value": "={{ $('Code in JavaScript').item.json.hard_criteria }}",
+              "type": "object"
+            },
+            {
+              "id": "6",
+              "name": "soft_criteria",
+              "value": "={{ $('Code in JavaScript').item.json.soft_criteria }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5d995054-aa25-4aeb-bf93-bf884ab24519",
+      "name": "DB Verisini Hazırla",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        912,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO grants (agency, title, url) VALUES ($1, $2, $3) ON CONFLICT (url) DO UPDATE SET title = EXCLUDED.title RETURNING id;",
+        "options": {
+          "queryReplacement": "={{ [ $json.agency, $json.title, $json.url ] }}"
+        }
+      },
+      "id": "86828b5d-fab0-4007-9169-49b0f4ce0530",
+      "name": "Ana Hibeyi Yaz",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        1136,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO grant_versions (grant_id, content_hash, hard_criteria, soft_criteria) VALUES ($1, $2, $3::jsonb, $4) ON CONFLICT (content_hash) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [ $json.id, $('DB Verisini Hazırla').item.json.content_hash, JSON.stringify($('DB Verisini Hazırla').item.json.hard_criteria), $('DB Verisini Hazırla').item.json.soft_criteria ] }}"
+        }
+      },
+      "id": "4424fe7d-a922-4184-8ba4-848f7fe9513e",
+      "name": "Versiyonu Yaz",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [
+        1360,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO matches (sme_id, grant_version_id, status)\nSELECT \n    s.id AS sme_id,\n    gv.id AS grant_version_id,\n    'match' AS status\nFROM smes s\nCROSS JOIN grant_versions gv\nWHERE gv.id = (SELECT id FROM grant_versions ORDER BY created_at DESC LIMIT 1)\n  AND (jsonb_typeof(gv.hard_criteria->'min_employee') = 'null' OR s.employee_count >= (gv.hard_criteria->>'min_employee')::int)\n  AND (jsonb_typeof(gv.hard_criteria->'max_employee') = 'null' OR s.employee_count <= (gv.hard_criteria->>'max_employee')::int)\n  AND (\n      jsonb_typeof(gv.hard_criteria->'allowed_nace') = 'null' \n      OR \n      s.nace_codes && ARRAY(SELECT jsonb_array_elements_text(gv.hard_criteria->'allowed_nace'))::varchar[]\n  )\nON CONFLICT (sme_id, grant_version_id) DO NOTHING\nRETURNING sme_id, grant_version_id;",
+        "options": {}
+      },
+      "id": "9c616fa7-d34a-4ef7-8123-f674fe154874",
+      "name": "Sert Kuralları Eşleştir (Rule Engine)",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1584,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT name, employee_count, nace_codes FROM smes WHERE id = $1;",
+        "options": {
+          "queryReplacement": "={{ [ $json.sme_id ] }}"
+        }
+      },
+      "id": "13b9df1c-8c51-474e-aa98-88e793e7fea0",
+      "name": "KOBİ Bilgilerini Çek",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1808,
+        -16
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Sen üst düzey bir TÜBİTAK teşvikleri danışmanısın. Karşındaki şirketin yöneticisine e-posta yazıyorsun. Kesinlikle \"Siz\" veya \"Şirketiniz\" dilini kullan. Asla \"biz\", \"şirketimiz\" veya \"düşünüyoruz\" gibi ifadeler kullanma.\n\nMüşterimiz olan şirketin adı: {{ $json.name }} (Personel: {{ $json.employee_count }}, NACE: {{ $json.nace_codes }}).\n\nBu şirket \"{{ $('DB Verisini Hazırla').item.json.title }}\" programına eşleşti. \nHibenin Hedefi: \"{{ $('DB Verisini Hazırla').item.json.soft_criteria }}\"\n\nBu şirketin TÜBİTAK Ar-Ge vizyonuyla neden uyumlu olduğunu anlatan 2 cümlelik, motive edici ve tamamen dışarıdan bir gözlemci ağzıyla (3. şahıs veya 2. şahıs) resmi bir metin yaz.",
+        "batching": {}
+      },
+      "id": "71315481-0436-4ada-a25a-8f01c231c149",
+      "name": "Basic LLM Chain1",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2032,
+        -16
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "id": "af1a52e6-2da5-4c9f-8dbd-038da1848a5a",
+      "name": "Groq Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2104,
+        208
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "9apd4jZgcziDwd1M",
+          "name": "KOBİ API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE matches SET explanation = $1 WHERE sme_id = $2 AND grant_version_id = $3;",
+        "options": {
+          "queryReplacement": "={{ [ $json.text, $('Sert Kuralları Eşleştir (Rule Engine)').item.json.sme_id, $('Sert Kuralları Eşleştir (Rule Engine)').item.json.grant_version_id ] }}"
+        }
+      },
+      "id": "2c01f98f-5847-46e7-b13b-bef37da1bfb4",
+      "name": "Execute a SQL query",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2384,
+        -112
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "jUoDh7wxi0IPORHB",
+          "name": "KOBİ"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "5717982248",
+        "text": "=✉️ <b>TÜBİTAK EŞLEŞMESİ</b> ✉️\n\n<b>Sayın {{ $('KOBİ Bilgilerini Çek').item.json.name }} Yöneticisi,</b>\n\nŞirketinizin profilini analiz ettik ve <b>\"{{ $('DB Verisini Hazırla').first().json.title }}\"</b> programına uygun olduğunuzu tespit ettik.\n\n🤖 <b>TÜBİTAK Danışman Notu:</b>\n<i>{{ $json.text }}</i>\n\nBaşvuru hazırlıkları için portala giriş yapın.",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "52206967-c7de-469b-bbc3-4cb0fefe666b",
+      "name": "Send a text message1",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2384,
+        80
+      ],
+      "webhookId": "17674791-e8b7-4467-bc4c-4aa76f2cf487",
+      "credentials": {
+        "telegramApi": {
+          "id": "RTnAcjg6atBH1OeQ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "5717982248",
+        "text": "=🚨 <b>YENİ TÜBİTAK HİBESİ TESPİT EDİLDİ!</b> 🚨\n\n📌 <b>Başlık:</b> {{ $json.title }}\n\n⚙️ <b>Sert Kurallar:</b>\nMin Çalışan: {{ $json.hard_criteria.min_employee }}\nMax Çalışan: {{ $json.hard_criteria.max_employee }}\nNACE: {{ $json.hard_criteria.allowed_nace }}\n\n📝 <b>Hedef:</b>\n{{ $json.soft_criteria }}\n\n✅ <b>ONAYLAMAK İÇİN TIKLA:</b>\n{{ $execution.resumeUrl }}",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "c53e64bc-4bf7-4aae-b4c4-614a70554487",
+      "name": "Onay Mesajı Gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        464,
+        -16
+      ],
+      "webhookId": "85f32f69-236e-483f-888a-b2010f1d1d71",
+      "credentials": {
+        "telegramApi": {
+          "id": "RTnAcjg6atBH1OeQ",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "limitWaitTime": true,
+        "resumeAmount": 7,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "id": "bb8974d5-7eb7-4d94-91fd-3e4bf19f3a58",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        688,
+        -16
+      ],
+      "webhookId": "4c2ce657-1d2e-4566-8479-78d58eb72436"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Test workflow": {
+      "main": [
+        [
+          {
+            "node": "TÜBİTAK 1501 Sayfası",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TÜBİTAK 1501 Sayfası": {
+      "main": [
+        [
+          {
+            "node": "HTML'i Temizle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML'i Temizle": {
+      "main": [
+        [
+          {
+            "node": "SHA256 Hash Al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SHA256 Hash Al": {
+      "main": [
+        [
+          {
+            "node": "DB'de Bu Hash Var Mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB'de Bu Hash Var Mı?": {
+      "main": [
+        [
+          {
+            "node": "Yeni Mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yeni Mi?": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DB Verisini Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Ana Hibeyi Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ana Hibeyi Yaz": {
+      "main": [
+        [
+          {
+            "node": "Versiyonu Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Versiyonu Yaz": {
+      "main": [
+        [
+          {
+            "node": "Sert Kuralları Eşleştir (Rule Engine)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sert Kuralları Eşleştir (Rule Engine)": {
+      "main": [
+        [
+          {
+            "node": "KOBİ Bilgilerini Çek",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KOBİ Bilgilerini Çek": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Onay Mesajı Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Onay Mesajı Gönder": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "DB Verisini Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "fe42cf72-661d-4ab6-8be1-a4291f1aeb5c",
+  "meta": {
+    "instanceId": "54a7165cd5d87c6733707309244c4fd8e2b1118548459baf487c1efc35fa70fd"
+  },
+  "id": "HYUaZq6QrJ2JCKkJ",
+  "tags": []
+}

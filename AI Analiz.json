@@ -1,0 +1,450 @@
+{
+  "name": "AI Analiz",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Aşağıdaki haber metnini oku. Eğer bu haber kripto paralar, blockchain veya doğrudan kripto piyasasını etkileyen bir ekonomi haberi DEĞİLSE (örneğin oyun, film, sağlık, genel teknoloji veya savunma sanayii haberiyse) kesinlikle sadece \"ALAKASIZ\" yaz. \n\nEğer haber doğrudan kripto ile ilgiliyse piyasa yönünü tahmin et ve sadece şu üç kelimeden birini yaz: BULLISH, BEARISH, NEUTRAL. Asla açıklama yapma. \n\nHaber: {{ $json.haber_metni }}",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1280,
+        -216
+      ],
+      "id": "f8b357c6-7505-4a6e-b176-e450ceec5ef3",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -288,
+        -92
+      ],
+      "id": "4242636d-2382-40a3-a31e-f95f70c4702d",
+      "name": "Schedule Trigger1"
+    },
+    {
+      "parameters": {
+        "url": "https://kantan.news/x.php",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -64,
+        4
+      ],
+      "id": "f8bcd978-b1e3-4ec8-ae1a-12b84aa140b8",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO market_sentiment (news_source, sentiment, analysis_text)\nVALUES ('{{ $('Loop Over Items').item.json.kaynak }}', TRIM('{{ $json.text }}'), 'Flash Analizi');",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1856,
+        -288
+      ],
+      "id": "5ce6f184-dadf-467b-ab5c-5ca59fab57e0",
+      "name": "Execute a SQL query1",
+      "credentials": {
+        "postgres": {
+          "id": "QEGx4WvjiNJpsEDK",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "haber_metni",
+              "cssSelector": "article div.whitespace-pre-wrap",
+              "returnArray": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        4
+      ],
+      "id": "618d39db-1f87-4629-a308-ec1a49f2aef3",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1056,
+        -92
+      ],
+      "id": "baa0d23e-83d5-462a-b251-2fc487aa2647",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2080,
+        -140
+      ],
+      "id": "224a3303-f919-4e0f-b30b-6986e04627b1",
+      "name": "Wait",
+      "webhookId": "8e85bdfe-43fb-4c3c-930a-92b0ae306c44"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "haber_metni",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        384,
+        4
+      ],
+      "id": "d3c9f780-6b7b-45a3-9ecd-ec68beb82119",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "url": "https://news.google.com/rss/search?q=kripto+para&hl=tr&gl=TR&ceid=TR:tr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        -188
+      ],
+      "id": "afae3a36-acaa-46c6-b1c5-3116a5d83bd0",
+      "name": "RSS Read"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "32342eb4-8124-407e-a7c0-4c1baa9767eb",
+              "name": "kaynak",
+              "value": "kantan.news",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        4
+      ],
+      "id": "26e7d14c-b08a-42d1-96c9-c3541bc1c24c",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f385498a-8490-47f5-aa38-7b42ee391502",
+              "name": "haber_metni",
+              "value": "=={{ $json.title }} - {{ $json.contentSnippet }}",
+              "type": "string"
+            },
+            {
+              "id": "84ac9dc2-6a45-4ad6-99c3-6faee51488fc",
+              "name": "kaynak",
+              "value": "Google",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        608,
+        -188
+      ],
+      "id": "1de5bab6-94d3-43ff-84f3-118164e88cd8",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        832,
+        -92
+      ],
+      "id": "1636f27a-3a26-4fe8-8652-fc3ebe468396",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1352,
+        8
+      ],
+      "id": "2d748535-34d5-4420-98e9-71cd6f4f963c",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "9L9rAqJBleJKVZGZ",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8f4c061b-d0af-4e2f-a6c1-15bab89db39a",
+              "leftValue": "={{ $json.text }}",
+              "rightValue": "ALAKASIZ",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1632,
+        -216
+      ],
+      "id": "35923901-1450-4f8e-ab2d-271ef2fca98d",
+      "name": "If"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger1": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a6ba8721-e0ef-4184-832e-687d61772f29",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "54a7165cd5d87c6733707309244c4fd8e2b1118548459baf487c1efc35fa70fd"
+  },
+  "id": "Sp1GfxkbvyIlCQDl",
+  "tags": []
+}
